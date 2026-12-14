@@ -1,17 +1,16 @@
 package com.bens.core.merchant.entity;
 
 import com.bens.core.common.entity.BaseEntity;
-import jakarta.persistence.CascadeType;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
+
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
 @Table(name = "merchants")
+@Access(AccessType.FIELD)
 public class Merchant extends BaseEntity {
+
 
     @Column(nullable = false)
     private String name;
@@ -25,45 +24,20 @@ public class Merchant extends BaseEntity {
     @OneToMany(mappedBy = "merchant", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Collaborator> collaborators = new ArrayList<>();
 
-    public String getName() {
-        return name;
+    
+    protected  Merchant() {};
+
+    public static Merchant create(String name, String apiKeyHash, String webhookSecretHash) {
+            Merchant m = new Merchant();
+            m.name = name;
+            m.apiKeyHash = apiKeyHash;
+            m.webhookSecretHash = webhookSecretHash;
+            return m;
     }
 
-    public void setName(String name) {
-        this.name = name;
-    }
 
-    public String getApiKeyHash() {
-        return apiKeyHash;
-    }
 
-    public void setApiKeyHash(String apiKeyHash) {
-        this.apiKeyHash = apiKeyHash;
-    }
+    
 
-    public String getWebhookSecretHash() {
-        return webhookSecretHash;
-    }
-
-    public void setWebhookSecretHash(String webhookSecretHash) {
-        this.webhookSecretHash = webhookSecretHash;
-    }
-
-    public List<Collaborator> getCollaborators() {
-        return collaborators;
-    }
-
-    public void setCollaborators(List<Collaborator> collaborators) {
-        this.collaborators = collaborators;
-    }
-
-    public void addCollaborator(Collaborator collaborator) {
-        collaborators.add(collaborator);
-        collaborator.setMerchant(this);
-    }
-
-    public void removeCollaborator(Collaborator collaborator) {
-        collaborators.remove(collaborator);
-        collaborator.setMerchant(null);
-    }
+   
 }
