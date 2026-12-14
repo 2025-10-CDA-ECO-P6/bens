@@ -35,6 +35,10 @@ public class Merchant extends BaseEntity {
             return m;
     }
 
+    public void addCollaborator(Collaborator collaborator) {
+        collaborators.add(collaborator);
+    }
+
 
 
     
