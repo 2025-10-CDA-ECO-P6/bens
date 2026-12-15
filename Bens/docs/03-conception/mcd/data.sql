@@ -1,12 +1,12 @@
 
 -- ---------------------------------------------------------------------------
--- 1. Marchand de test
+-- 1. Marchand de test (inscription sans credentials d'intégration)
 -- ---------------------------------------------------------------------------
-INSERT INTO merchants (id, name, api_key_hash, webhook_secret_hash)
+-- webhook_secret_hash : seed dev (bcrypt) ; en prod, hash dédié provisionné par ADMIN
+INSERT INTO merchants (id, name, webhook_secret_hash)
 VALUES (
     '4c2318ee-4aeb-4094-a404-6a01864ee6a4'::uuid,
     'BilletWeb Test (DEV)',
-    '$2b$10$d7iva8P.KyLA/fEPDHbt0e66LOoPjO1OgExkuSTDyY/y.6Jz5zTbC',
     '$2b$10$Zv6xLln2ujGs31iDZKw2WuEjYQqQopCg/eGMBMP/VSZWOW7bMx7zW'
 )
 ON CONFLICT (id) DO NOTHING;
@@ -22,6 +22,25 @@ VALUES (
     '$2b$10$gIA7lEdHipMPBkTCw5TZGuspy57dthv8sXHsUrMOUxpAPrT2VuuCa',
     'ADMIN',
     TRUE
+)
+ON CONFLICT (id) DO NOTHING;
+
+-- ---------------------------------------------------------------------------
+-- 2b. Clé API partenaire (provisionnée par ADMIN — seed dev)
+-- ---------------------------------------------------------------------------
+INSERT INTO merchant_api_keys (
+    id,
+    merchant_id,
+    label,
+    api_key_hash,
+    created_by_collaborator_id
+)
+VALUES (
+    'a1b2c3d4-e5f6-4789-a012-3456789abcde'::uuid,
+    '4c2318ee-4aeb-4094-a404-6a01864ee6a4'::uuid,
+    'DEV — intégration billetterie',
+    '$2b$10$d7iva8P.KyLA/fEPDHbt0e66LOoPjO1OgExkuSTDyY/y.6Jz5zTbC',
+    'd8216e37-c524-4de6-ba22-47946b673760'::uuid
 )
 ON CONFLICT (id) DO NOTHING;
 

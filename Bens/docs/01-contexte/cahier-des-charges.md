@@ -238,8 +238,13 @@ sequenceDiagram
 5. « Déployer & Activer »
 6. BensCore orchestre → BensContract déploie le SC sur MultiversX
 7. BensContract retourne smart_contract_address → BensCore l'écrit dans EVENT_BRIDGES
-8. status → ACTIVE ; clés API + URL webhook de callback
+8. status → ACTIVE
+9. Provisionnement des credentials d'intégration par un `ADMIN` dashboard
+   (clés API → `MERCHANT_API_KEYS`, secret HMAC orga → `MERCHANTS.webhook_secret_hash`).
+   L'inscription (`auth/register`) ne délivre **pas** ces secrets.
    États bridge : DRAFT → ACTIVE → PAUSED → ARCHIVED
+
+> Décision détaillée : [`../03-conception/decision-credentials-integration.md`](../03-conception/decision-credentials-integration.md).
 ```
 
 ---
@@ -387,12 +392,13 @@ Flux de revente : vérification plafond → transfer on-chain → royalties SC c
 
 ## 5. Persistance middleware (aperçu MLD)
 
-Tables **propres au middleware** uniquement (détail : `docs/03-conception/mcd/mld.md`) :
+Tables **propres au middleware** uniquement (détail : `../03-conception/mcd/mld.md`) :
 
 
 | Table MLD                | Entité MCD          | Rôle                                                                      |
 | ------------------------ | ------------------- | ------------------------------------------------------------------------- |
-| `MERCHANTS`              | Merchant            | Partenaires B2B                                                           |
+| `MERCHANTS`              | Merchant            | Organisateurs B2B ; secret webhook orga (nullable)                        |
+| `MERCHANT_API_KEYS`      | MerchantApiKey      | Clés API partenaire (plusieurs par orga)                                  |
 | `COLLABORATORS`          | Collaborator        | Accès dashboard (RBAC)                                                    |
 | `BLACKLISTED_IPS`        | BlacklistedIp       | Ban IP multi-tenant                                                       |
 | `EVENT_BRIDGES`          | EventBridge         | Bridge événement + adresse SC (écrite par BensCore après retour Contract) |
@@ -454,18 +460,18 @@ Tables **propres au middleware** uniquement (détail : `docs/03-conception/mcd/m
 | Cahier des charges + diagramme de séquence Core → Contracts → Bridge             | §§ 0–2 (expression du besoin, architecture 3 MS, Mermaid § 2.1) |
 | Spec flux réservation atomique (Lock Redis) + royalties B2B (`BigDecimal`)       | §§ 3.1.1 et 3.3.1                                               |
 | Stack complète Java 25 (LTS), Spring Boot 4.1, Angular 21 (LTS), MultiversX, Redis, RabbitMQ, PostgreSQL 17 | § 1.2                                                           |
-| Documentation validée dans `/docs`                                               | `docs/01-contexte/cahier-des-charges.md`                        |
+| Documentation validée dans `/docs`                                               | `..`                        |
 
 
 ---
 
 ## 8. Ressources liées
 
-- Architecture : `docs/03-conception/architecture.md`
-- Spécifications : `docs/03-conception/specifications.md`
-- Vision : `docs/01-contexte/vision.md`
-- Expression de besoin : `docs/01-contexte/expression-besoin.md`
-- MLD : `docs/03-conception/mcd/mld.md`
-- Planning : `docs/02-gestion-projet/planning.md`
+- Architecture : `../03-conception/architecture.md`
+- Spécifications : `../03-conception/specifications.md`
+- Vision : `vision.md`
+- Expression de besoin : `expression-besoin.md`
+- MLD : `../03-conception/mcd/mld.md`
+- Planning : `../02-gestion-projet/planning.md`
 - Skills projet : `bens-conformite-cahier-des-charges`, `bens-middleware-discipline`, `bens-redis-verrou-lua`, `bens-bridge-web2-web3`, `bens-marche-secondaire`
 

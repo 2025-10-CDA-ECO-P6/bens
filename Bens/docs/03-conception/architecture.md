@@ -277,8 +277,12 @@ sequenceDiagram
 5. « Déployer & Activer »
 6. BensCore orchestre → BensContract déploie le SC sur MultiversX
 7. BensContract retourne smart_contract_address → BensCore l'écrit dans EVENT_BRIDGES
-8. status → ACTIVE ; clés API + URL webhook déjà disponibles
-   États : DRAFT → ACTIVE → PAUSED → ARCHIVED
+8. status → ACTIVE
+9. (Parallèle ou après inscription) un collaborateur `ADMIN` provisionne les
+   credentials d'intégration depuis le dashboard : clés API (`MERCHANT_API_KEYS`)
+   et secret HMAC orga (`MERCHANTS.webhook_secret_hash`) — voir
+   [`decision-credentials-integration.md`](decision-credentials-integration.md).
+   États bridge : DRAFT → ACTIVE → PAUSED → ARCHIVED
 ```
 
 ### Captation de valeur (revente)
@@ -310,7 +314,8 @@ sequenceDiagram
 
 | Table | Écrit par | Lu par | Rôle |
 | :--- | :--- | :--- | :--- |
-| `MERCHANTS` | BensCore | BensCore | Partenaires B2B |
+| `MERCHANTS` | BensCore | BensCore | Organisateurs B2B (tenant) ; secret webhook orga nullable |
+| `MERCHANT_API_KEYS` | BensCore | BensCore | Clés API partenaire (`X-BENS-Api-Key`), plusieurs par orga |
 | `COLLABORATORS` | BensCore | BensCore | RBAC dashboard |
 | `BLACKLISTED_IPS` | BensCore | BensCore | Ban IP |
 | `EVENT_BRIDGES` | **BensCore** (adresse SC retournée par Contract) | BensCore | Bridge événement |
@@ -319,7 +324,7 @@ sequenceDiagram
 | `SECONDARY_SALES` | **BensCore** (après msg Bridge) | BensCore (dashboard) | Preuve captation de valeur |
 | `WEBHOOK_DISPATCHES` | **BensCore** | BensCore | Retries webhooks sortants |
 
-Détail MLD : [`mcd/mld.md`](./mcd/mld.md) · DDL : [`mcd/schema.sql`](./mcd/schema.sql)
+Détail MLD : [`mcd/mld.md`](mcd/mld.md) · DDL : [`mcd/schema.sql`](mcd/schema.sql)
 
 > **Aucune** table `events`, `seats`, `categories`, `prices`, `orders`.  
 > **Aucun** email de contrepartie dans `SECONDARY_SALES`.
@@ -359,7 +364,8 @@ pas par déploiement.
 
 ### 7.1. API partenaire (DX billetterie)
 
-Préfixe `/api/v1` — auth `X-BENS-Api-Key` + IP whitelist (+ HMAC sur webhook).
+Préfixe `/api/v1` — auth `X-BENS-Api-Key` résolue via `MERCHANT_API_KEYS`
+(active) + IP whitelist (+ HMAC secret orga sur webhook entrant).
 Surface contractée — **pas plus** :
 
 | Endpoint | Rôle |
@@ -379,14 +385,15 @@ Préfixe `/api/dashboard/v1` — auth **JWT + RBAC** (`ADMIN`, `CLIENT_SUCCESS`,
 
 | Famille | Endpoints (indicatif) | Rôle |
 | :--- | :--- | :--- |
-| Auth | `POST …/auth/login` | JWT collaborateur |
+| Auth | `POST …/auth/register`, `POST …/auth/login` | Inscription (sans credentials intégration) + JWT |
+| Intégration | `POST/GET …/integration/api-keys`, regenerate/revoke `…/webhook-secret` | Credentials orga — **`ADMIN` uniquement** |
 | Bridges | `GET/POST …/bridges`, `GET/PATCH …/bridges/{id}` | CRUD `EVENT_BRIDGES` |
 | Règles SC | `GET/PUT …/bridges/{id}/smart-rules` | `EVENT_SMART_RULES` |
 | Déploiement | `POST …/bridges/{id}/deploy` | Orchestre BensContract → adresse SC |
 | Suivi | `GET …/transactions`, `GET …/secondary-sales` | Audit + royalties |
 | Compte | `GET …/me` | Profil + rôle |
 
-Contrats détaillés : [`specifications.md`](./specifications.md) §§ 3–4 (US 1.7).
+Contrats détaillés : [`specifications.md`](specifications.md) §§ 3–4 (US 1.7).
 
 ---
 
@@ -429,12 +436,12 @@ flowchart LR
 
 | Couche | Mécanisme |
 | :--- | :--- |
-| API partenaire `/api/v1` | `X-BENS-Api-Key` hashée, IP whitelist, rate limiting |
-| API dashboard `/api/dashboard/v1` | JWT + RBAC (`ADMIN`, `CLIENT_SUCCESS`, `READ_ONLY`) |
-| Webhooks entrants / sortants | Signature HMAC (**BensCore**) |
-| Secrets | Jamais en clair en BDD / logs (clés API, secrets webhook, clés chain) |
+| API partenaire `/api/v1` | `X-BENS-Api-Key` → `MERCHANT_API_KEYS` (active), IP whitelist, rate limiting ; **pas** de CRUD credentials |
+| API dashboard `/api/dashboard/v1` | JWT + RBAC ; credentials intégration (`…/integration/*`) réservés au rôle **`ADMIN`** |
+| Webhooks entrants / sortants | HMAC secret orga (entrant) ; HMAC sortant vers URL partenaire (**BensCore**) |
+| Secrets | Hash en BDD ; clair **une fois** à création/régénération dashboard ; jamais dans les logs |
 | Idempotence | UUID transaction + `UNIQUE(payment_provider_ref)` + `UNIQUE(blockchain_tx_hash)` sur reventes |
-| Isolation multi-tenant | `organization_id` / `merchant_id` déduit de la clé API |
+| Isolation multi-tenant | `merchant_id` déduit de la clé API active |
 
 ---
 
@@ -471,7 +478,7 @@ flowchart LR
 - Vision : [`../01-contexte/vision.md`](../01-contexte/vision.md)
 - Expression de besoin : [`../01-contexte/expression-besoin.md`](../01-contexte/expression-besoin.md)
 - Cahier des charges : [`../01-contexte/cahier-des-charges.md`](../01-contexte/cahier-des-charges.md)
-- Spécifications : [`specifications.md`](./specifications.md)
-- MCD / MLD : [`mcd/mcd.md`](./mcd/mcd.md) · [`mcd/mld.md`](./mcd/mld.md)
+- Spécifications : [`specifications.md`](specifications.md)
+- MCD / MLD : [`mcd/mcd.md`](mcd/mcd.md) · [`mcd/mld.md`](mcd/mld.md)
 - Planning : [`../02-gestion-projet/planning.md`](../02-gestion-projet/planning.md)
 - Ticket : [US 1.7 #39](https://github.com/2025-10-CDA-ECO-P6/bens/issues/39)

@@ -33,8 +33,19 @@ digraph MCD_BENS {
             <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
                 <TR><TD><B>Merchant</B></TD></TR>
                 <TR><TD ALIGN="LEFT">nom</TD></TR>
+                <TR><TD ALIGN="LEFT">secretWebhookHash (nullable)</TD></TR>
+                <TR><TD ALIGN="LEFT">dateCreation</TD></TR>
+            </TABLE>
+        >
+    ];
+
+    MerchantApiKey [
+        label=<
+            <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
+                <TR><TD><B>MerchantApiKey</B></TD></TR>
+                <TR><TD ALIGN="LEFT">libelle</TD></TR>
                 <TR><TD ALIGN="LEFT">cleApiHash</TD></TR>
-                <TR><TD ALIGN="LEFT">webhookSecretHash</TD></TR>
+                <TR><TD ALIGN="LEFT">dateRevocation</TD></TR>
                 <TR><TD ALIGN="LEFT">dateCreation</TD></TR>
             </TABLE>
         >
@@ -118,6 +129,7 @@ digraph MCD_BENS {
     ];
 
     Merchant -> Collaborator      [label="Appartenir\n(1,N) —— (1,1)"];
+    Merchant -> MerchantApiKey      [label="Émettre\n(1,N) —— (1,1)"];
     Merchant -> BlacklistedIp     [label="Restreindre\n(0,N) —— (1,1)"];
     Merchant -> EventBridge       [label="Bridger\n(1,N) —— (1,1)"];
     EventBridge -> EventSmartRules     [label="Régir (1:1)\n(1,1) —— (1,1)"];

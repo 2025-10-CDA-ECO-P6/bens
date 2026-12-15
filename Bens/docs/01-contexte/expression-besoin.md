@@ -116,7 +116,7 @@ chaîne, **sans exposer la complexité Web3** aux équipes partenaires.
 | Acteur | Rôle | Relation avec BENS |
 | :--- | :--- | :--- |
 | **Organisateur** (Merchant) | Exploitant d'événements (festival, stade, concert) | Configure un *bridge* d'événement via le dashboard Bens ; définit le taux de royalty et le plafond de revente ; **reçoit les royalties à chaque revente** |
-| **Collaborateur** (Collaborator) | Membre de l'équipe organisateur | Accède au dashboard selon RBAC ; gère les événements, clés API, IP whitelist |
+| **Collaborateur** (Collaborator) | Membre de l'équipe organisateur | Accède au dashboard selon RBAC ; le rôle **`ADMIN`** provisionne clés API et secret webhook orga ; gestion IP whitelist |
 | **Partenaire Web2** (Billetterie) | Plateforme B2B (Ticketmaster, Digitick…) | Intègre l'API BENS via clés API ; envoie le webhook paiement € ; reçoit les webhooks de réconciliation |
 | **Fan / Acheteur final** | Spectateur | Achète son billet sur le site du partenaire ; reçoit un billet certifié NFT/SBT sans manipuler de cryptomonnaies ; peut revendre dans les limites du SC |
 | **Revendeur secondaire** | Acheteur qui revend | Ne peut plus contourner les règles : le SC applique plafond et royalty à chaque transfer |
@@ -139,6 +139,9 @@ chaîne, **sans exposer la complexité Web3** aux équipes partenaires.
 
 - Ancrage des règles de revente dans le smart contract : **royalties**,
   **plafond de prix**, `max_tickets_per_user`, SBT optionnel (SF-09, SF-10).
+- Inscription organisateur (dashboard) : création du tenant + premier compte
+  `ADMIN` **sans** credentials d'intégration ; provisionnement ultérieur des clés
+  API (`MERCHANT_API_KEYS`) et du secret HMAC orga par un `ADMIN` uniquement.
 - Configuration d'un *bridge* d'événement (dashboard organisateur, RBAC) avec
   choix du taux de royalty et suivi des royalties perçues.
 - Déploiement du smart contract d'événement (Bens Contracts).
@@ -262,8 +265,8 @@ BENS **ne doit pas** :
 
 ## 8. Ressources liées
 
-- Vision produit : [`vision.md`](./vision.md)
-- Cahier des charges (specs détaillées) : [`cahier-des-charges.md`](./cahier-des-charges.md)
+- Vision produit : [`vision.md`](vision.md)
+- Cahier des charges (specs détaillées) : [`cahier-des-charges.md`](cahier-des-charges.md)
 - MCD / MLD : [`../03-conception/mcd/mcd.md`](../03-conception/mcd/mcd.md)
 - Planning projet : [`../02-gestion-projet/planning.md`](../02-gestion-projet/planning.md)
 - Organisation : [`../02-gestion-projet/organisation.md`](../02-gestion-projet/organisation.md)

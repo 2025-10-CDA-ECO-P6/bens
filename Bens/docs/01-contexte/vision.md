@@ -124,8 +124,10 @@ configure les règles du smart contract
 (`EVENT_SMART_RULES` : `token_type`, `max_resale_price_percent`,
 `royalty_fee_percent`, `max_tickets_per_user`, `allow_secondary_market`).
 Bens Core ordonne alors à Bens Contracts de **déployer le SC** sur MultiversX ;
-Contract retourne l'adresse, Core la persiste, puis génère les clés API +
-l'URL de webhook de callback. États du bridge :
+Contract retourne l'adresse, Core la persiste. Les **credentials d'intégration**
+(clés API multiples, secret HMAC orga pour les webhooks paiement) sont
+**provisionnés séparément** par un collaborateur `ADMIN` depuis le dashboard —
+pas à l'inscription. États du bridge :
 `DRAFT → ACTIVE → PAUSED → ARCHIVED`.
 
 > **Choix de captation** : l'organisateur décide ici du % de royalty qu'il
@@ -275,13 +277,13 @@ blockchain.
 | Intégration | SDK MultiversX Java, Webhooks JSON API, HMAC |
 
 > Stack **normative** pour le dépôt. Toute divergence doit être justifiée et
-> mise à jour dans [`cahier-des-charges.md`](./cahier-des-charges.md) §1.2.
+> mise à jour dans [`cahier-des-charges.md`](cahier-des-charges.md) §1.2.
 
 ---
 
 ## Ressources liées
 
-- Cahier des charges : [`cahier-des-charges.md`](./cahier-des-charges.md)
-- Expression de besoin : [`expression-besoin.md`](./expression-besoin.md)
+- Cahier des charges : [`cahier-des-charges.md`](cahier-des-charges.md)
+- Expression de besoin : [`expression-besoin.md`](expression-besoin.md)
 - MLD : [`../03-conception/mcd/mld.md`](../03-conception/mcd/mld.md)
 - Planning : [`../02-gestion-projet/planning.md`](../02-gestion-projet/planning.md)

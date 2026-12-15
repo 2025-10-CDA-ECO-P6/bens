@@ -11,7 +11,8 @@ secondaire (captation de valeur).
 
 | Entité MCD | Table MLD | Rôle |
 | :--- | :--- | :--- |
-| Merchant | `MERCHANTS` | Partenaires B2B |
+| Merchant | `MERCHANTS` | Organisateurs B2B (tenant) |
+| MerchantApiKey | `MERCHANT_API_KEYS` | Clés API partenaire (`X-BENS-Api-Key`), plusieurs par orga |
 | Collaborator | `COLLABORATORS` | Accès dashboard (RBAC) |
 | BlacklistedIp | `BLACKLISTED_IPS` | Ban IP multi-tenant |
 | EventBridge | `EVENT_BRIDGES` | Bridge événement + adresse SC (écrite par BensCore) |
@@ -34,19 +35,42 @@ des charges / NFR webhooks) :
 
 ## 1. `MERCHANTS`
 
-Partenaires B2B utilisant le middleware BENS.
+Organisateurs B2B (tenant). Credentials d'intégration : voir `MERCHANT_API_KEYS`
+et `webhook_secret_hash` (secret HMAC orga, nullable).
 
 | Colonne | Type SQL | Contraintes | Description |
 | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | **PK**, `DEFAULT gen_random_uuid()` | Identifiant marchand |
 | `name` | `VARCHAR(255)` | `NOT NULL` | Nom commercial |
-| `api_key_hash` | `VARCHAR(255)` | `NOT NULL`, **UNIQUE** | Hash de la clé API |
-| `webhook_secret_hash` | `VARCHAR(255)` | `NOT NULL` | Hash du secret HMAC webhooks |
+| `webhook_secret_hash` | `VARCHAR(255)` | `NULLABLE` | Hash du secret HMAC orga (webhooks entrants) ; `NULL` après révocation ou avant provisionnement |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Date de création |
+
+> Inscription dashboard : marchand créé **sans** secret webhook ni clé API.
+> Voir [`decision-credentials-integration.md`](../decision-credentials-integration.md).
 
 ---
 
-## 2. `COLLABORATORS`
+## 2. `MERCHANT_API_KEYS`
+
+Clés API machine pour `/api/v1`. Gestion dashboard **ADMIN** uniquement.
+
+| Colonne | Type SQL | Contraintes | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | **PK**, `DEFAULT gen_random_uuid()` | Identifiant clé |
+| `merchant_id` | `UUID` | **FK** → `MERCHANTS(id)` `ON DELETE CASCADE`, `NOT NULL` | Marchand propriétaire |
+| `label` | `VARCHAR(255)` | `NOT NULL` | Libellé (ex. environnement / SI) |
+| `api_key_hash` | `VARCHAR(255)` | `NOT NULL`, **UNIQUE** | Hash de la clé (jamais en clair) |
+| `created_by_collaborator_id` | `UUID` | **FK** → `COLLABORATORS(id)` `ON DELETE SET NULL`, `NULLABLE` | ADMIN créateur |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Date de création |
+| `revoked_at` | `TIMESTAMPTZ` | `NULLABLE` | Révocation ; clé inactive pour `/api/v1` si renseigné |
+
+> **Unicité active :** une clé révoquée conserve son hash historique ; les
+> nouvelles clés ont un nouveau hash. Index recommandé :
+> `(merchant_id) WHERE revoked_at IS NULL` (implémentation).
+
+---
+
+## 3. `COLLABORATORS`
 
 Accès Dashboard BENS (RBAC), rattachés à un marchand.
 
@@ -62,7 +86,7 @@ Accès Dashboard BENS (RBAC), rattachés à un marchand.
 
 ---
 
-## 3. `BLACKLISTED_IPS`
+## 4. `BLACKLISTED_IPS`
 
 IP interdites par marchand (sécurité API / Dashboard).
 
@@ -78,7 +102,7 @@ IP interdites par marchand (sécurité API / Dashboard).
 
 ---
 
-## 4. `EVENT_BRIDGES`
+## 5. `EVENT_BRIDGES`
 
 Bridge d'événement : liaison entre l'événement Web2 (identifiant opaque) et
 le smart contract MultiversX. **Bens Contracts y stocke l'adresse du SC**
@@ -98,7 +122,7 @@ après déploiement on-chain.
 
 ---
 
-## 5. `EVENT_SMART_RULES`
+## 6. `EVENT_SMART_RULES`
 
 Règles ancrées dans le smart contract (relation **1:1** avec `EVENT_BRIDGES`).
 C'est ici que se configure la **captation de valeur** (royalty, plafond, SBT).
@@ -122,7 +146,7 @@ C'est ici que se configure la **captation de valeur** (royalty, plafond, SBT).
 
 ---
 
-## 6. `TRANSACTION_AUDIT_LOGS`
+## 7. `TRANSACTION_AUDIT_LOGS`
 
 Journal d'audit paiement → mint (idempotence NFR-05, replay NFR-04).
 
@@ -144,7 +168,7 @@ Journal d'audit paiement → mint (idempotence NFR-05, replay NFR-04).
 
 ---
 
-## 7. `SECONDARY_SALES` (preuve de captation de valeur)
+## 8. `SECONDARY_SALES` (preuve de captation de valeur)
 
 **Table centrale pour l'argument n°1** : chaque revente on-chain détectée par
 BensBridge (publiée en RabbitMQ) est **persistée par BensCore**. Le dashboard
@@ -165,7 +189,7 @@ organisateur agrège ces lignes pour afficher les royalties perçues.
 
 ---
 
-## 8. `WEBHOOK_DISPATCHES` (table technique)
+## 9. `WEBHOOK_DISPATCHES` (table technique)
 
 Dispatch asynchrone des webhooks de réconciliation vers le partenaire
 (**écrit et lu par BensCore uniquement**).
@@ -182,13 +206,15 @@ Dispatch asynchrone des webhooks de réconciliation vers le partenaire
 
 ---
 
-## 9. Schéma relationnel MLD (Mermaid)
+## 10. Schéma relationnel MLD (Mermaid)
 
 ```mermaid
 erDiagram
     MERCHANTS ||--o{ COLLABORATORS : "merchant_id"
+    MERCHANTS ||--o{ MERCHANT_API_KEYS : "merchant_id"
     MERCHANTS ||--o{ BLACKLISTED_IPS : "merchant_id"
     MERCHANTS ||--o{ EVENT_BRIDGES : "merchant_id"
+    COLLABORATORS ||--o{ MERCHANT_API_KEYS : "created_by_collaborator_id"
     EVENT_BRIDGES ||--|| EVENT_SMART_RULES : "event_bridge_id (1:1)"
     EVENT_BRIDGES ||--o{ TRANSACTION_AUDIT_LOGS : "event_bridge_id"
     EVENT_BRIDGES ||--o{ SECONDARY_SALES : "event_bridge_id"
@@ -197,9 +223,18 @@ erDiagram
     MERCHANTS {
         uuid id PK
         varchar name
-        varchar api_key_hash UK
         varchar webhook_secret_hash
         timestamptz created_at
+    }
+
+    MERCHANT_API_KEYS {
+        uuid id PK
+        uuid merchant_id FK
+        varchar label
+        varchar api_key_hash UK
+        uuid created_by_collaborator_id FK
+        timestamptz created_at
+        timestamptz revoked_at
     }
 
     COLLABORATORS {
@@ -274,19 +309,20 @@ erDiagram
 
 ---
 
-## 10. Synthèse des contraintes
+## 11. Synthèse des contraintes
 
 | Contrainte | Table | Colonnes |
 | :--- | :--- | :--- |
 | PK UUID | toutes | `id` |
 | FK | `COLLABORATORS` | `merchant_id` → `MERCHANTS` |
+| FK | `MERCHANT_API_KEYS` | `merchant_id` → `MERCHANTS` ; `created_by_collaborator_id` → `COLLABORATORS` |
 | FK | `BLACKLISTED_IPS` | `merchant_id` → `MERCHANTS` |
 | FK | `EVENT_BRIDGES` | `merchant_id` → `MERCHANTS` |
 | FK | `EVENT_SMART_RULES` | `event_bridge_id` → `EVENT_BRIDGES` (UNIQUE, 1:1) |
 | FK | `TRANSACTION_AUDIT_LOGS` | `event_bridge_id` → `EVENT_BRIDGES` |
 | FK | `SECONDARY_SALES` | `event_bridge_id` → `EVENT_BRIDGES` |
 | FK | `WEBHOOK_DISPATCHES` | `transaction_id` → `TRANSACTION_AUDIT_LOGS` |
-| UNIQUE | `MERCHANTS` | `api_key_hash` |
+| UNIQUE | `MERCHANT_API_KEYS` | `api_key_hash` |
 | UNIQUE | `COLLABORATORS` | `email` |
 | UNIQUE | `BLACKLISTED_IPS` | `(merchant_id, ip_address)` |
 | UNIQUE | `EVENT_BRIDGES` | `(merchant_id, external_event_id)` |
@@ -296,7 +332,7 @@ erDiagram
 
 ---
 
-## 11. Exports
+## 12. Exports
 
 | Fichier | Description |
 | :--- | :--- |
@@ -307,12 +343,12 @@ erDiagram
 
 ---
 
-## 12. Traçabilité US 1.2
+## 13. Traçabilité US 1.2
 
 | Critère | Couverture |
 | :--- | :--- |
-| Dérivation MLD + PK UUID | §§ 1–8 |
-| Clés étrangères | § 10 |
-| Contraintes d'unicité | § 10 |
-| Captation de valeur modélisée (`SECONDARY_SALES`) | § 7 |
-| Export schémas graphiques + fichiers source | § 11 |
+| Dérivation MLD + PK UUID | §§ 1–9 |
+| Clés étrangères | § 11 |
+| Contraintes d'unicité | § 11 |
+| Captation de valeur modélisée (`SECONDARY_SALES`) | § 8 |
+| Export schémas graphiques + fichiers source | § 12 |

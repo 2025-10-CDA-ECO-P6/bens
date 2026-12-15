@@ -24,15 +24,32 @@
 ### 2.1. Merchant
 
 Partenaire B2B (billetterie Web2 / organisateur) qui intègre le middleware BENS.
+Tenant **organisation** ; les credentials d'intégration partenaire sont gérés
+au niveau orga (voir `MerchantApiKey` et secret webhook orga).
 
 | Propriété | Type conceptuel | Description |
 | :--- | :--- | :--- |
 | nom | Chaîne | Raison sociale / nom commercial |
-| cleApiHash | Chaîne | Empreinte de la clé d'API (jamais en clair) |
-| webhookSecretHash | Chaîne | Secret HMAC pour signer/vérifier les webhooks |
+| secretWebhookHash | Chaîne (nullable) | Empreinte du **secret HMAC orga** pour webhooks entrants (`POST /api/v1/webhooks/payment`) ; provisionné par un `ADMIN` dashboard |
 | dateCreation | DateHeure | Création du compte marchand |
 
-### 2.2. Collaborator
+> À l'**inscription** (`auth/register`), le marchand est créé **sans** secret
+> webhook ni clé API. Voir [`decision-credentials-integration.md`](../decision-credentials-integration.md).
+
+### 2.2. MerchantApiKey
+
+Clé d'API **machine** (`X-BENS-Api-Key`) rattachée à un marchand. Plusieurs clés
+possibles (rotation, environnements). Gestion **dashboard ADMIN** uniquement.
+
+| Propriété | Type conceptuel | Description |
+| :--- | :--- | :--- |
+| libelle | Chaîne | Nom affiché (ex. « prod-billetterie ») |
+| cleApiHash | Chaîne | Empreinte de la clé (jamais en clair) |
+| dateRevocation | DateHeure (nullable) | Révoquée si renseignée |
+| dateCreation | DateHeure | Création |
+| creePar | Collaborator (optionnel) | ADMIN ayant émis la clé |
+
+### 2.3. Collaborator
 
 Utilisateur du Dashboard BENS rattaché à un Merchant (RBAC).
 
@@ -44,7 +61,7 @@ Utilisateur du Dashboard BENS rattaché à un Merchant (RBAC).
 | actif | Booléen | Compte actif / suspendu |
 | dateCreation | DateHeure | Création du collaborateur |
 
-### 2.3. BlacklistedIp
+### 2.4. BlacklistedIp
 
 Adresse IP interdite d'accès aux API / Dashboard pour un Merchant (sécurité B2B).
 
@@ -56,7 +73,7 @@ Adresse IP interdite d'accès aux API / Dashboard pour un Merchant (sécurité B
 
 > Entité **propre à la sécurité middleware** — ne duplique aucune donnée billetterie partenaire.
 
-### 2.4. EventBridge
+### 2.5. EventBridge
 
 Configuration du *bridge* d'un événement partenaire : liaison entre
 l'événement Web2 (identifiant opaque) et le smart contract MultiversX déployé
@@ -70,7 +87,7 @@ déployé sur chaîne.
 | statut | Chaîne | `DRAFT` \| `ACTIVE` \| `PAUSED` \| `ARCHIVED` |
 | dateCreation | DateHeure | Création du bridge |
 
-### 2.5. EventSmartRules
+### 2.6. EventSmartRules
 
 Règles ancrées dans le smart contract d'un `EventBridge` (relation **1:1**) :
 ce sont ces règles qui rendent la **captation de valeur** possible.
@@ -89,7 +106,7 @@ ce sont ces règles qui rendent la **captation de valeur** possible.
 > responsabilité de Bens Contracts (déploiement + stockage de l'adresse SC
 > dans `EVENT_BRIDGES`).
 
-### 2.6. TransactionAuditLog
+### 2.7. TransactionAuditLog
 
 Journal d'audit réactif : paiement € confirmé → mint Web3 (résilience,
 idempotence).
@@ -103,7 +120,7 @@ idempotence).
 | hashTxBlockchain | Chaîne | Hash MultiversX (nullable tant que non mint) |
 | dateCreation | DateHeure | Réception du webhook paiement |
 
-### 2.7. SecondarySale
+### 2.8. SecondarySale
 
 **Preuve de captation de valeur** : chaque revente on-chain détectée par
 BensBridge (via RabbitMQ) est **persistée par BensCore**. Le dashboard
@@ -129,6 +146,7 @@ les contreparties restent anonymes côté BENS).
 | Association | Entité A | Card. A | Entité B | Card. B | Sens métier |
 | :--- | :--- | :---: | :--- | :---: | :--- |
 | **Appartenir** | Merchant | 1,N | Collaborator | 1,1 | Un marchand a N collaborateurs ; un collaborateur appartient à 1 marchand |
+| **Émettre** | Merchant | 1,N | MerchantApiKey | 1,1 | Un marchand a N clés API ; chaque clé appartient à 1 marchand |
 | **Restreindre** | Merchant | 0,N | BlacklistedIp | 1,1 | Un marchand peut blacklister 0..N IP ; une IP ban est liée à 1 marchand |
 | **Bridger** | Merchant | 1,N | EventBridge | 1,1 | Un marchand administre N bridges ; un bridge appartient à 1 marchand |
 | **Régir** | EventBridge | 1,1 | EventSmartRules | 1,1 | Un bridge a exactement 1 jeu de règles (1:1) |
@@ -142,6 +160,7 @@ les contreparties restent anonymes côté BENS).
 ```mermaid
 erDiagram
     MERCHANT ||--|{ COLLABORATOR : "Appartenir"
+    MERCHANT ||--o{ MERCHANT_API_KEY : "Émettre"
     MERCHANT ||--o{ BLACKLISTED_IP : "Restreindre"
     MERCHANT ||--|{ EVENT_BRIDGE : "Bridger"
     EVENT_BRIDGE ||--|| EVENT_SMART_RULES : "Régir (1:1)"
@@ -150,8 +169,14 @@ erDiagram
 
     MERCHANT {
         string nom
+        string secretWebhookHash
+        datetime dateCreation
+    }
+
+    MERCHANT_API_KEY {
+        string libelle
         string cleApiHash
-        string webhookSecretHash
+        datetime dateRevocation
         datetime dateCreation
     }
 
@@ -233,7 +258,7 @@ Les verrous de sièges (`lock:seat:...`) sont **hors BDD** (Redis in-memory).
 
 | Critère | Couverture |
 | :--- | :--- |
-| MCD : Merchant, Collaborator, BlacklistedIp, EventBridge, EventSmartRules, TransactionAuditLog, SecondarySale | § 2 |
+| MCD : Merchant, MerchantApiKey, Collaborator, BlacklistedIp, EventBridge, EventSmartRules, TransactionAuditLog, SecondarySale | § 2 |
 | Mode Stateless / pas de duplication partenaire | §§ 1 et 5 |
 | Captation de valeur modélisée (royalties tracées) | §§ 2.5 et 2.7 |
 | Export schémas + sources | § 6 + dérivation MLD dans `mld.md` |

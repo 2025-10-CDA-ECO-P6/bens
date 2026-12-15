@@ -10,10 +10,8 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE TABLE merchants (
     id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name                 VARCHAR(255) NOT NULL,
-    api_key_hash         VARCHAR(255) NOT NULL,
-    webhook_secret_hash  VARCHAR(255) NOT NULL,
-    created_at           TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_merchants_api_key_hash UNIQUE (api_key_hash)
+    webhook_secret_hash  VARCHAR(255),
+    created_at           TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ---------------------------------------------------------------------------
@@ -37,7 +35,29 @@ CREATE TABLE collaborators (
 CREATE INDEX idx_collaborators_merchant_id ON collaborators (merchant_id);
 
 -- ---------------------------------------------------------------------------
--- 3. BLACKLISTED_IPS  (MCD: BlacklistedIp)
+-- 3. MERCHANT_API_KEYS  (MCD: MerchantApiKey)
+-- ---------------------------------------------------------------------------
+CREATE TABLE merchant_api_keys (
+    id                          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    merchant_id                 UUID         NOT NULL,
+    label                       VARCHAR(255) NOT NULL,
+    api_key_hash                VARCHAR(255) NOT NULL,
+    created_by_collaborator_id  UUID,
+    created_at                  TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    revoked_at                  TIMESTAMPTZ,
+    CONSTRAINT fk_merchant_api_keys_merchant
+        FOREIGN KEY (merchant_id) REFERENCES merchants (id) ON DELETE CASCADE,
+    CONSTRAINT fk_merchant_api_keys_created_by
+        FOREIGN KEY (created_by_collaborator_id) REFERENCES collaborators (id) ON DELETE SET NULL,
+    CONSTRAINT uq_merchant_api_keys_api_key_hash UNIQUE (api_key_hash)
+);
+
+CREATE INDEX idx_merchant_api_keys_merchant_id ON merchant_api_keys (merchant_id);
+CREATE INDEX idx_merchant_api_keys_active
+    ON merchant_api_keys (merchant_id) WHERE revoked_at IS NULL;
+
+-- ---------------------------------------------------------------------------
+-- 4. BLACKLISTED_IPS  (MCD: BlacklistedIp)
 -- ---------------------------------------------------------------------------
 CREATE TABLE blacklisted_ips (
     id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -53,7 +73,7 @@ CREATE TABLE blacklisted_ips (
 CREATE INDEX idx_blacklisted_ips_merchant_id ON blacklisted_ips (merchant_id);
 
 -- ---------------------------------------------------------------------------
--- 4. EVENT_BRIDGES  (MCD: EventBridge)
+-- 5. EVENT_BRIDGES  (MCD: EventBridge)
 -- Bridge d'événement + adresse SC stockée par Bens Contracts après déploiement.
 -- ---------------------------------------------------------------------------
 CREATE TABLE event_bridges (
@@ -74,7 +94,7 @@ CREATE TABLE event_bridges (
 CREATE INDEX idx_event_bridges_merchant_id ON event_bridges (merchant_id);
 
 -- ---------------------------------------------------------------------------
--- 5. EVENT_SMART_RULES  (MCD: EventSmartRules — relation 1:1 avec EVENT_BRIDGES)
+-- 6. EVENT_SMART_RULES  (MCD: EventSmartRules — relation 1:1 avec EVENT_BRIDGES)
 -- Règles ancrées dans le SC : captation de valeur (royalty, plafond, SBT).
 -- ---------------------------------------------------------------------------
 CREATE TABLE event_smart_rules (
@@ -103,7 +123,7 @@ CREATE TABLE event_smart_rules (
 );
 
 -- ---------------------------------------------------------------------------
--- 6. TRANSACTION_AUDIT_LOGS  (MCD: TransactionAuditLog)
+-- 7. TRANSACTION_AUDIT_LOGS  (MCD: TransactionAuditLog)
 -- Audit paiement € → mint Web3 (idempotence NFR-05, replay NFR-04).
 -- ---------------------------------------------------------------------------
 CREATE TABLE transaction_audit_logs (
@@ -128,7 +148,7 @@ CREATE INDEX idx_transaction_audit_logs_status
     ON transaction_audit_logs (status);
 
 -- ---------------------------------------------------------------------------
--- 7. SECONDARY_SALES  (MCD: SecondarySale — PREUVE DE CAPTATION DE VALEUR)
+-- 8. SECONDARY_SALES  (MCD: SecondarySale — PREUVE DE CAPTATION DE VALEUR)
 -- Reventes on-chain détectées par Bens Bridge. Aucun email de contrepartie
 -- (discipline middleware). Le dashboard organisateur agrège royalty_amount.
 -- ---------------------------------------------------------------------------
@@ -153,7 +173,7 @@ CREATE INDEX idx_secondary_sales_bridge_id ON secondary_sales (event_bridge_id);
 CREATE INDEX idx_secondary_sales_created_at ON secondary_sales (created_at);
 
 -- ---------------------------------------------------------------------------
--- 8. WEBHOOK_DISPATCHES  (table technique — cahier des charges / NFR)
+-- 9. WEBHOOK_DISPATCHES  (table technique — cahier des charges / NFR)
 -- File + retries des webhooks sortants de réconciliation vers le partenaire.
 -- ---------------------------------------------------------------------------
 CREATE TABLE webhook_dispatches (

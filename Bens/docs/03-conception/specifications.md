@@ -27,8 +27,9 @@ Les deux surfaces HTTP vivent dans **BensCore** ; séparation = préfixe + auth.
 | Élément    | Valeur                                                            |
 | ---------- | ----------------------------------------------------------------- |
 | Header     | `X-BENS-Api-Key: <clé en clair>`                                  |
-| Stockage   | `MERCHANTS.api_key_hash` (jamais en clair)                        |
+| Stockage   | `MERCHANT_API_KEYS.api_key_hash` (jamais en clair)                |
 | Isolation  | `merchant_id` / `org_id` déduit de la clé → contexte multi-tenant |
+| Gestion    | **Aucun** endpoint `/api/v1` pour créer / révoquer des clés (§ 2.2) |
 | IP         | Whitelist par marchand ; hors whitelist → `403`                   |
 | Rate limit | Seuil configurable par org → `429`                                |
 
@@ -44,8 +45,35 @@ Les deux surfaces HTTP vivent dans **BensCore** ; séparation = préfixe + auth.
 | Isolation | `merchant_id` déduit du JWT (multi-tenant) |
 | Front   | Angular uniquement — **jamais** exposée à la billetterie partenaire |
 
+Voir aussi : [`decision-credentials-integration.md`](./decision-credentials-integration.md).
 
-### 2.2. Identifiants
+### 2.2. Credentials d'intégration partenaire (décision d'architecture)
+
+Séparation **comptes humains** (dashboard JWT) et **intégration machine** (API
+partenaire + HMAC webhooks). L'API `/api/v1` reste orientée **métier** uniquement
+(lock, paiement, statut) — **pas** de CRUD de clés côté billetterie.
+
+| Élément | Règle |
+| ------- | ----- |
+| **Périmètre orga** | Les credentials d'intégration appartiennent à l'**organisateur** (`merchant_id`), pas à un collaborateur individuel |
+| **Clés API** | Table `MERCHANT_API_KEYS` — **plusieurs** clés actives possibles par marchand (libellé, hash, `revoked_at`) |
+| **Secret webhook entrant** | Colonne `MERCHANTS.webhook_secret_hash` — **un** secret orga pour vérifier `POST /api/v1/webhooks/payment` (HMAC) ; `NULL` tant qu'aucun secret n'a été généré |
+| **Register** | `POST /api/dashboard/v1/auth/register` crée le **marchand** + le premier **collaborateur** `ADMIN` ; **aucune** clé API ni secret webhook à l'inscription |
+| **Provisionnement** | Génération / rotation / révocation **uniquement** via `/api/dashboard/v1` |
+| **RBAC** | Rôle **`ADMIN`** obligatoire pour créer, régénérer ou révoquer clés API et secret webhook orga |
+| **Affichage** | Valeurs en clair (**clé API**, **secret webhook**) retournées **une seule fois** à la création ou régénération ; jamais en liste GET |
+| **Stockage** | Hash uniquement (BCrypt ou stratégie actée ultérieurement) ; jamais en logs |
+
+**Isolation partenaire :** une requête `/api/v1` avec `X-BENS-Api-Key` valide
+(non révoquée) résout `merchant_id` via `MERCHANT_API_KEYS` → contexte
+multi-tenant pour lock / audit / webhooks.
+
+**Secret HMAC entrant :** le SI billetterie configure **un** secret orga (celui
+affiché par l'ADMIN) pour signer les webhooks paiement ; ce n'est pas un secret
+par collaborateur dashboard.
+
+
+### 2.3. Identifiants
 
 
 | Identifiant              | Type                           | Règle                                    |
@@ -59,7 +87,7 @@ Les deux surfaces HTTP vivent dans **BensCore** ; séparation = préfixe + auth.
 | `session_id`             | VARCHAR                        | Propriétaire du verrou Redis             |
 
 
-### 2.3. Format d'erreur commun
+### 2.4. Format d'erreur commun
 
 ```json
 {
@@ -165,7 +193,7 @@ Confirmation de paiement € (SF-05, NFR-05, NFR-06). Reçu par **BensCore**.
 
 | Header             | Description                                          |
 | ------------------ | ---------------------------------------------------- |
-| `X-BENS-Signature` | HMAC-SHA256 du body brut (secret = `webhook_secret`) |
+| `X-BENS-Signature` | HMAC-SHA256 du body brut (secret orga = `MERCHANTS.webhook_secret_hash`) |
 | `Content-Type`     | `application/json`                                   |
 | `X-BENS-Api-Key`   | Clé API partenaire                                   |
 
@@ -249,12 +277,67 @@ Consommée par le front Angular uniquement.
 
 ### 4.1. Auth
 
-| Méthode | Path | Rôle |
-| ------- | ---- | ---- |
-| `POST` | `/api/dashboard/v1/auth/login` | Échange credentials → JWT |
-| `GET` | `/api/dashboard/v1/me` | Profil collaborateur + rôle RBAC |
+| Méthode | Path | Rôle | Auth |
+| ------- | ---- | ---- | ---- |
+| `POST` | `/api/dashboard/v1/auth/register` | Créer orga (`Merchant`) + premier collaborateur `ADMIN` ; **sans** credentials d'intégration | Public (POC) |
+| `POST` | `/api/dashboard/v1/auth/login` | Échange credentials → JWT | Public |
+| `GET` | `/api/dashboard/v1/me` | Profil collaborateur + rôle RBAC | JWT |
 
-### 4.2. Bridges (`EVENT_BRIDGES`)
+**Register — corps (exemple)**
+
+```json
+{
+  "name": "Festival du Son",
+  "email": "admin@festival.dev",
+  "password": "********"
+}
+```
+
+**Register — réponse 201 (exemple)** — pas de clé API ni secret webhook :
+
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "name": "Festival du Son"
+}
+```
+
+### 4.2. Intégration partenaire (credentials orga)
+
+Réservé au rôle **`ADMIN`**. Jamais exposé sur `/api/v1`.
+
+| Méthode | Path | Rôle | Rôles min. |
+| ------- | ---- | ---- | ---------- |
+| `GET` | `/api/dashboard/v1/integration/api-keys` | Lister les clés (métadonnées : id, label, dates, révoquée ; **sans** secret) | `ADMIN` |
+| `POST` | `/api/dashboard/v1/integration/api-keys` | Créer une clé ; réponse contient `api_key` **une fois** | `ADMIN` |
+| `POST` | `/api/dashboard/v1/integration/api-keys/{id}/revoke` | Révoquer une clé | `ADMIN` |
+| `POST` | `/api/dashboard/v1/integration/webhook-secret/regenerate` | Générer ou remplacer le secret HMAC orga ; réponse contient `webhook_secret` **une fois** | `ADMIN` |
+| `POST` | `/api/dashboard/v1/integration/webhook-secret/revoke` | Invalider le secret orga (`webhook_secret_hash` → `NULL`) | `ADMIN` |
+
+**Création clé API (exemple body)**
+
+```json
+{
+  "label": "prod-billetterie-principale"
+}
+```
+
+**Réponse création clé (indicatif)**
+
+```json
+{
+  "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "label": "prod-billetterie-principale",
+  "api_key": "k7x…",
+  "created_at": "2026-10-07T12:00:00Z"
+}
+```
+
+> Tant qu'aucune clé active et aucun secret webhook ne sont provisionnés, les
+> appels `/api/v1` du partenaire doivent échouer avec `INVALID_API_KEY` ou
+> `INVALID_SIGNATURE` selon le cas.
+
+### 4.3. Bridges (`EVENT_BRIDGES`)
 
 | Méthode | Path | Rôle | Rôles min. |
 | ------- | ---- | ---- | ---------- |
@@ -271,7 +354,7 @@ Consommée par le front Angular uniquement.
 }
 ```
 
-### 4.3. Règles smart contract (`EVENT_SMART_RULES`)
+### 4.4. Règles smart contract (`EVENT_SMART_RULES`)
 
 | Méthode | Path | Rôle | Rôles min. |
 | ------- | ---- | ---- | ---------- |
@@ -293,7 +376,7 @@ Consommée par le front Angular uniquement.
 Contraintes : alignées MLD (`token_type` NFT|SBT, domaines %, SBT ⇒
 `allow_secondary_market = false`).
 
-### 4.4. Déploiement SC
+### 4.5. Déploiement SC
 
 | Méthode | Path | Rôle | Rôles min. |
 | ------- | ---- | ---- | ---------- |
@@ -301,7 +384,7 @@ Contraintes : alignées MLD (`token_type` NFT|SBT, domaines %, SBT ⇒
 
 Réponse indicative : `{ "smart_contract_address": "erd1…", "status": "ACTIVE" }`.
 
-### 4.5. Suivi
+### 4.6. Suivi
 
 | Méthode | Path | Rôle | Rôles min. |
 | ------- | ---- | ---- | ---------- |
@@ -512,7 +595,7 @@ par BensBridge. Agrégé par le dashboard organisateur.
 | Critère                                       | Couverture |
 | --------------------------------------------- | ---------- |
 | Contrats API partenaire lock / unlock / payment / statut | §§ 3.1–3.4 |
-| Contrats API dashboard (bridges, règles, deploy, suivi) | § 4 |
+| Contrats API dashboard (auth, intégration, bridges, règles, deploy, suivi) | § 4 |
 | Payloads, HTTP, codes d'erreur                | §§ 2.3, 3–4 |
 | Mapping SF/NFR → composants                   | § 9        |
 | Conventions Redis / RabbitMQ                  | §§ 6–7     |

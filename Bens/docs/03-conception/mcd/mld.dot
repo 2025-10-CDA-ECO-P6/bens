@@ -30,9 +30,22 @@ digraph MLD_BENS {
                 <TR><TD BGCOLOR="#243044" ALIGN="CENTER"><FONT COLOR="#e6edf3"><B>MERCHANTS</B></FONT></TD></TR>
                 <TR><TD ALIGN="LEFT"><FONT COLOR="#7ee787">PK</FONT> <FONT COLOR="#e6edf3">id UUID</FONT></TD></TR>
                 <TR><TD ALIGN="LEFT"><FONT COLOR="#e6edf3">name VARCHAR</FONT></TD></TR>
-                <TR><TD ALIGN="LEFT"><FONT COLOR="#ffa657">UK</FONT> <FONT COLOR="#e6edf3">api_key_hash</FONT></TD></TR>
-                <TR><TD ALIGN="LEFT"><FONT COLOR="#e6edf3">webhook_secret_hash</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT"><FONT COLOR="#e6edf3">webhook_secret_hash (nullable)</FONT></TD></TR>
                 <TR><TD ALIGN="LEFT"><FONT COLOR="#e6edf3">created_at TIMESTAMPTZ</FONT></TD></TR>
+            </TABLE>
+        >
+    ];
+
+    MERCHANT_API_KEYS [
+        label=<
+            <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" COLOR="#3d8bfd" BGCOLOR="#1a2332">
+                <TR><TD BGCOLOR="#243044" ALIGN="CENTER"><FONT COLOR="#e6edf3"><B>MERCHANT_API_KEYS</B></FONT></TD></TR>
+                <TR><TD ALIGN="LEFT"><FONT COLOR="#7ee787">PK</FONT> <FONT COLOR="#e6edf3">id UUID</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT"><FONT COLOR="#79c0ff">FK</FONT> <FONT COLOR="#e6edf3">merchant_id → MERCHANTS</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT"><FONT COLOR="#e6edf3">label VARCHAR</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT"><FONT COLOR="#ffa657">UK</FONT> <FONT COLOR="#e6edf3">api_key_hash</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT"><FONT COLOR="#79c0ff">FK</FONT> <FONT COLOR="#e6edf3">created_by_collaborator_id</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT"><FONT COLOR="#e6edf3">created_at · revoked_at</FONT></TD></TR>
             </TABLE>
         >
     ];
@@ -131,6 +144,8 @@ digraph MLD_BENS {
     ];
 
     MERCHANTS -> COLLABORATORS [xlabel="1:N"];
+    MERCHANTS -> MERCHANT_API_KEYS [xlabel="1:N"];
+    COLLABORATORS -> MERCHANT_API_KEYS [xlabel="0:N", style=dashed];
     MERCHANTS -> BLACKLISTED_IPS [xlabel="1:N"];
     MERCHANTS -> EVENT_BRIDGES [xlabel="1:N"];
     EVENT_BRIDGES -> EVENT_SMART_RULES [xlabel="1:1"];

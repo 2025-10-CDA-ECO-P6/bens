@@ -156,10 +156,10 @@ modules, afin de partager le build et isoler les responsabilités.
 
 Critères d'acceptation :
 - 3 modules compilent avec `./mvnw clean install`
-- `pom.xml` parent (Spring Boot 4.1, Java 25 LTS) ; `BensContract` = workspace Cargo
+- `../../pom.xml` parent (Spring Boot 4.1, Java 25 LTS) ; `BensContract` = workspace Cargo
 - `BaseEntity` (id UUID, created_at, updated_at), `BaseRepository`,
   `BaseController` (CRUD générique) réutilisables
-- `.gitignore` (target/, IDE, .env)
+- `../../.gitignore` (target/, IDE, .env)
 
 Specs : —
 Composant : racine / BensCore
@@ -172,12 +172,15 @@ En tant qu'**admin BENS**, je veux des entités Merchant et Collaborator avec
 DTOs et mapper MapStruct, afin de gérer les organisations et utilisateurs (RBAC).
 
 Critères d'acceptation :
-- `ORGANIZATIONS` (Merchant) : id, name, api_key_hash, webhook_url,
-  ip_whitelist, is_active, created_at
-- `USERS` (Collaborator) : id, organization_id, email, password_hash (BCrypt),
+- `MERCHANTS` (Merchant) : id, name, webhook_secret_hash (nullable), created_at
+- `MERCHANT_API_KEYS` : id, merchant_id, label, api_key_hash, created_by_collaborator_id,
+  created_at, revoked_at
+- `COLLABORATORS` : id, merchant_id, email, password_hash (BCrypt),
   role ∈ {ADMIN, CLIENT_SUCCESS, READ_ONLY}, is_active
 - DTOs création/lecture + mapper MapStruct
-- Auth retourne JWT ; `is_active = false` bloque l'accès
+- `POST /api/dashboard/v1/auth/register` : marchand + premier `ADMIN` **sans**
+  clé API ni secret webhook (voir `decision-credentials-integration.md`)
+- Auth login retourne JWT ; `is_active = false` bloque l'accès
 
 Specs : —
 Composant : BensCore
@@ -190,15 +193,16 @@ En tant que **développeur partenaire**, je veux m'authentifier via API Key et
 être filtré par IP whitelist, afin d'appeler les endpoints en toute sécurité.
 
 Critères d'acceptation :
-- Header `X-BENS-Api-Key` vérifié contre `ORGANIZATIONS.api_key_hash` ; sinon
-  `401` + `{ "code": "INVALID_API_KEY" }`
-- `api_key` générée, hash stocké (jamais en clair), affichée une fois
-- `webhook_url` de callback exposée au partenaire
-- IP whitelist par organisation ; hors whitelist `403` +
-  `{ "code": "IP_NOT_ALLOWED" }`
-- `organization_id` déduit de la clé → contexte requête (isolation
-  multi-tenant)
-- Filtrage sur `/api/`* et `/webhooks/*`
+- Header `X-BENS-Api-Key` résolu via `MERCHANT_API_KEYS` (ligne active,
+  `revoked_at IS NULL`) ; sinon `401` + `{ "code": "INVALID_API_KEY" }`
+- Création / révocation des clés API **dashboard uniquement** (`ADMIN`) ;
+  clé en clair affichée **une fois** à la création
+- Secret HMAC orga (`MERCHANTS.webhook_secret_hash`) : génération / révocation
+  dashboard `ADMIN` uniquement ; utilisé pour `POST /api/v1/webhooks/payment`
+- IP whitelist par marchand (`BLACKLISTED_IPS` / inverse) ; hors whitelist `403`
+  + `{ "code": "IP_NOT_ALLOWED" }`
+- `merchant_id` déduit de la clé → contexte requête (isolation multi-tenant)
+- Filtrage sur `/api/v1/*` (pas de CRUD credentials sur cette surface)
 
 Specs : —
 Composant : BensCore
@@ -235,7 +239,7 @@ afin de valider l'UX avant le développement Angular (CRUD bridges, règles SC,
 suivi des royalties).
 
 Critères d'acceptation :
-- Wireframes dans `docs/03-conception/maquettes/` : vue d'ensemble, liste
+- Wireframes dans `../03-conception/maquettes` : vue d'ensemble, liste
   bridges, config bridge (brouillon existant `screen.png`), webhooks & logs,
   membres & rôles, clés API, marché secondaire / royalties perçues
 - Zones d'interaction visibles (NFT/SBT, plafond, royalties, quota)
@@ -763,7 +767,7 @@ En tant qu'**apprenant**, je veux produire les livrables et preuves de la
 certification CDA, afin de valider les blocs de compétences.
 
 Critères d'acceptation :
-- Dossier `preuves/` organisé par bloc de compétence CDA
+- Dossier `../../preuves` organisé par bloc de compétence CDA
 - Mapping compétence CDA → livrable BENS documenté
 - Slides de soutenance préparés
 - Checklist de complétude validée (skill `bens-preuves-cda`)
