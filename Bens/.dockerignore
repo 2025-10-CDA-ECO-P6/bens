@@ -1,0 +1,11 @@
+**/target/
+.git/
+.idea/
+.cursor/
+.vscode/
+*.iml
+.env
+.env.*
+!.env.example
+**/*.log
+docs/
