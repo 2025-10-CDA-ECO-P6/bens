@@ -36,6 +36,10 @@ public class Collaborator extends BaseEntity {
 
     protected Collaborator() {}
 
+    public CollaboratorRole getRole() {
+        return role;
+    }
+
     public static Collaborator create(Merchant merchant, String email, String passwordHash, CollaboratorRole role) {
         Collaborator c = new Collaborator();
         c.merchant = merchant;

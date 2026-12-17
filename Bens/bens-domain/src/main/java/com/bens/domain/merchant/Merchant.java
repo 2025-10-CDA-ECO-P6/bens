@@ -45,5 +45,7 @@ public class Merchant extends BaseEntity {
         return name;
     }
 
-
+    public int collaboratorCount() {
+        return collaborators.size();
+    }
 }
