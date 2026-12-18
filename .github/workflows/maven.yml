@@ -1,0 +1,56 @@
+name: Maven
+
+on:
+  pull_request:
+    branches: [dev, master]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Maven verify
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Bens
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Resolve changed modules
+        id: affected
+        working-directory: ${{ github.workspace }}
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          eval "$(bash Bens/scripts/ci/compute-affected-modules.sh "$PR_BASE_SHA" "$PR_HEAD_SHA")"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "modules=$modules" >> "$GITHUB_OUTPUT"
+
+      - name: Skip (docs / non-Maven only)
+        if: steps.affected.outputs.mode == 'none'
+        run: echo "Aucun module Maven touché — CI OK."
+
+      - name: Maven verify (full)
+        if: steps.affected.outputs.mode == 'full'
+        run: mvn -B verify
+
+      - name: Maven verify (affected)
+        if: steps.affected.outputs.mode == 'affected'
+        env:
+          MODULES: ${{ steps.affected.outputs.modules }}
+        run: mvn -B -pl "$MODULES" -amd verify
